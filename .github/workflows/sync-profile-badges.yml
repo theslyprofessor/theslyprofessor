@@ -1,0 +1,45 @@
+name: Sync Research Profile Badges
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update merged Tao PR count in README.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'EOF'
+          import json, re, urllib.request, os
+          req = urllib.request.Request(
+              "https://api.github.com/search/issues?q=repo:teorth/optimizationproblems+is:pr+is:merged+author:theslyprofessor",
+              headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}", "Accept": "application/vnd.github+json"}
+          )
+          count = json.loads(urllib.request.urlopen(req).read().decode())["total_count"]
+          p = "README.md"
+          s = open(p).read()
+          s2 = re.sub(r"%231%20\(\d+%20merged%20PRs\)", f"%231%20({count}%20merged%20PRs)", s)
+          s2 = re.sub(r"\*\*\d+ merged PRs\*\*", f"**{count} merged PRs**", s2)
+          if s2 != s:
+              open(p, "w").write(s2)
+              print(f"Updated merged PR count to {count}")
+          else:
+              print(f"Already up to date ({count})")
+          EOF
+      - name: Commit and push if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet README.md; then
+            git add README.md
+            git commit -m "chore: auto-sync research badge counts"
+            git push
+          fi
